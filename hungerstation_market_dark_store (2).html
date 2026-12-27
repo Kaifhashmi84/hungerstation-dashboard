@@ -1,0 +1,2044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HungerStation Market Dark Store — Live Task Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            hs: {
+              yellow: '#FFD100',
+              yellowDark: '#F5C400',
+              dark: '#141414',
+              muted: '#64748B'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #F8FAFC; color: #0F172A; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .progress-fill { transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(1.3); } }
+    .live-dot { animation: pulse-dot 1.5s infinite ease-in-out; }
+    .task-checkbox {
+      appearance: none; -webkit-appearance: none;
+      width: 1.35rem; height: 1.35rem; min-width: 1.35rem;
+      border-radius: 0.45rem; border: 2px solid #CBD5E1; background: #FFF;
+      cursor: pointer; display: grid; place-content: center; transition: all 0.15s ease;
+    }
+    .task-checkbox:checked { background-color: #10B981; border-color: #10B981; }
+    .task-checkbox::before {
+      content: ""; width: 0.68rem; height: 0.68rem; transform: scale(0);
+      transition: transform 0.14s ease-in-out; box-shadow: inset 1em 1em #FFFFFF;
+      clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    }
+    .task-checkbox:checked::before { transform: scale(1); }
+    @media print {
+      @page { size: landscape; margin: 10mm; }
+      body { background: #ffffff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      header { position: static !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- LOGIN SCREEN OVERLAY -->
+  <div id="loginScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-hs-yellow via-amber-300 to-hs-yellowDark p-4 no-print">
+    <div class="bg-white rounded-3xl shadow-2xl border-2 border-hs-dark/10 max-w-md w-full p-6 sm:p-8">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div id="loginLogoGraphic" class="w-16 h-16 rounded-2xl bg-[#00AEEF] flex items-center justify-center shadow-md border-2 border-hs-dark/10 mb-3 overflow-hidden">
+          <svg class="w-16 h-16" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="HungerStation Logo">
+            <rect width="100" height="100" fill="#00AEEF"/>
+            <rect x="16" y="16" width="68" height="68" rx="18" fill="#FFE600" stroke="#5D220E" stroke-width="5"/>
+            <path d="M35 30H45V46L55 43V30H65V70H55V52L45 55V70H35V30Z" fill="#5D220E"/>
+          </svg>
+        </div>
+        <h1 class="text-xl font-black text-hs-dark tracking-tight">
+          HungerStation <span class="text-amber-600">Market</span>
+        </h1>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-slate-500 mt-0.5">Dark Store Login</p>
+      </div>
+
+      <!-- Auth Mode Toggle -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl mb-5">
+        <button type="button" id="authTabSignIn" onclick="switchAuthMode('signin')" class="py-2 rounded-lg text-xs font-extrabold bg-white text-hs-dark shadow-sm cursor-pointer transition">
+          Sign In
+        </button>
+        <button type="button" id="authTabRegister" onclick="switchAuthMode('register')" class="py-2 rounded-lg text-xs font-extrabold text-slate-500 hover:text-hs-dark cursor-pointer transition">
+          Create Account
+        </button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="signInForm" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Email Address</label>
+          <input type="email" id="loginUsername" required placeholder="name@hungerstation.com" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
+          <div class="relative">
+            <input type="password" id="loginPassword" required placeholder="Enter your password" class="w-full px-4 py-2.5 pr-11 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark" />
+            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-hs-dark cursor-pointer" title="Show/Hide Password">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <p id="loginError" class="hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">Invalid email or password.</p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-hs-dark hover:bg-slate-800 text-hs-yellow text-sm font-extrabold shadow-md transition cursor-pointer">
+          Sign In
+        </button>
+      </form>
+
+      <!-- SELF-REGISTER FORM -->
+      <form id="registerForm" onsubmit="handleSelfRegister(event)" class="hidden space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
+          <input type="text" id="regName" required placeholder="e.g., Rahul Sharma" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Email Address</label>
+          <input type="email" id="regEmail" required placeholder="name@hungerstation.com" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark" />
+          <p id="regDomainHint" class="text-[10px] font-semibold text-slate-400 mt-1">Only @hungerstation.com emails allowed</p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Select Your Role</label>
+          <select id="regRole" required onchange="toggleRegStoreSelect()" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark bg-white">
+            <option value="Store Manager">Store Manager</option>
+            <option value="Assistant Manager">Assistant Manager</option>
+            <option value="Senior Shopper">Senior Shopper</option>
+            <option value="Area Manager">Area Manager (Single Account)</option>
+            <option value="Regional Manager">Regional Manager (Single Account)</option>
+          </select>
+        </div>
+        <div id="regStoreWrapper">
+          <label class="block text-xs font-bold text-slate-600 mb-1">Select Your Dark Store</label>
+          <select id="regStore" required class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Store Invite / Join Code</label>
+          <div class="relative">
+            <input type="password" id="regInviteCode" required placeholder="Enter store invite code" class="w-full px-4 py-2.5 pr-11 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark" />
+            <button type="button" onclick="togglePasswordVisibility('regInviteCode', this)" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-hs-dark cursor-pointer" title="Show/Hide Code">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Create Password</label>
+          <div class="relative">
+            <input type="password" id="regPassword" required minlength="4" placeholder="At least 4 characters" class="w-full px-4 py-2.5 pr-11 rounded-xl border-2 border-slate-200 focus:border-hs-dark outline-none text-sm font-bold text-hs-dark" />
+            <button type="button" onclick="togglePasswordVisibility('regPassword', this)" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-hs-dark cursor-pointer" title="Show/Hide Password">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <p id="regError" class="hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-md transition cursor-pointer">
+          Register (Admin Approval Required)
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOP YELLOW HUNGERSTATION HEADER -->
+  <header class="bg-hs-yellow border-b-2 border-hs-yellowDark shadow-sm sticky top-0 z-40">
+    <div class="w-full px-4 sm:px-6 lg:px-8 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Brand Logo & Title -->
+        <div class="flex items-center gap-3">
+          <div id="brandLogoContainer" onclick="openLogoModalIfAdmin()" class="relative group bg-white rounded-xl px-3 py-1.5 shadow-sm border border-hs-dark/10 flex items-center gap-2.5 cursor-pointer">
+            <div id="brandLogoGraphic" class="w-9 h-9 rounded-lg bg-[#00AEEF] flex items-center justify-center shrink-0 overflow-hidden border border-hs-dark/10">
+              <svg class="w-9 h-9" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="HungerStation Logo">
+                <rect width="100" height="100" fill="#00AEEF"/>
+                <rect x="16" y="16" width="68" height="68" rx="18" fill="#FFE600" stroke="#5D220E" stroke-width="5"/>
+                <path d="M35 30H45V46L55 43V30H65V70H55V52L45 55V70H35V30Z" fill="#5D220E"/>
+              </svg>
+            </div>
+            <div class="leading-tight">
+              <div id="brandTitleText" class="text-sm sm:text-base font-black tracking-tight text-hs-dark">
+                HungerStation <span class="text-amber-600">Market</span>
+              </div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                Dark Store
+              </div>
+            </div>
+            <span id="logoEditBadge" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-hs-dark text-hs-yellow items-center justify-center shadow no-print">
+              <i data-lucide="pencil" class="w-3 h-3"></i>
+            </span>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <!-- Store Selector -->
+          <div class="relative flex-1 sm:flex-initial min-w-[220px]">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <i data-lucide="store" class="w-4 h-4 text-hs-dark"></i>
+            </div>
+            <select id="storeSelector" onchange="onStoreChange(this.value)" class="w-full pl-9 pr-8 py-2 bg-white border-2 border-hs-dark/10 hover:border-hs-dark/30 rounded-xl text-xs sm:text-sm font-bold text-hs-dark shadow-sm outline-none cursor-pointer appearance-none"></select>
+            <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500"></i>
+            </div>
+          </div>
+
+          <!-- Date Picker -->
+          <div class="flex items-center gap-1.5 bg-white border-2 border-hs-dark/10 rounded-xl px-2.5 py-1.5 shadow-sm">
+            <i data-lucide="calendar" class="w-4 h-4 text-hs-dark shrink-0"></i>
+            <input type="date" id="activeDatePicker" onchange="onDateChange(this.value)" class="bg-transparent text-xs font-bold text-hs-dark outline-none cursor-pointer" title="Select date for daily tracking" />
+          </div>
+
+          <!-- Live Sync Status Badge -->
+          <div id="syncStatusBadge" onclick="pullFromSheet(true)" title="Click to force sync now" class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/95 text-slate-700 border border-hs-dark/10 shadow-sm hover:bg-slate-50 transition">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span>Syncing...</span>
+          </div>
+
+          <!-- Digital Clock -->
+          <div class="flex items-center gap-2 px-3 py-1.5 bg-hs-dark text-white rounded-xl shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+            <div class="leading-none">
+              <div id="liveClock" class="text-xs sm:text-sm font-bold tabular-nums">--:--:--</div>
+              <div id="liveDate" class="text-[9px] text-slate-400 font-medium mt-0.5">---</div>
+            </div>
+          </div>
+
+          <!-- Print / PDF Button -->
+          <button onclick="window.print()" title="Print / Save PDF Report" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-hs-dark border border-hs-dark/10 hover:bg-slate-50 transition cursor-pointer shadow-sm">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline" data-i18n="printPdf">Print / PDF</span>
+          </button>
+
+          <!-- Sound On/Off Button -->
+          <button id="soundToggleBtn" onclick="toggleSound()" title="Enable / Mute Alert Sounds" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-emerald-700 border border-hs-dark/10 hover:bg-emerald-50 transition cursor-pointer shadow-sm">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+            <span id="soundToggleText" class="hidden sm:inline">Sound ON</span>
+          </button>
+
+          <!-- Language Toggle (EN / AR) -->
+          <button id="langToggleBtn" onclick="toggleLanguage()" title="Switch Language (English / العربية)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-hs-dark border border-hs-dark/10 hover:bg-amber-50 transition cursor-pointer shadow-sm">
+            <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+            <span id="langToggleText">العربية</span>
+          </button>
+
+          <!-- Clean User Position Badge -->
+          <div id="userBadge" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-hs-dark text-hs-yellow shadow-sm">
+            <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+            <span id="userBadgeText">User</span>
+          </div>
+
+          <!-- Logout Button -->
+          <button onclick="handleLogout()" title="Sign Out" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition cursor-pointer shadow-sm">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Logout</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="mt-3 flex flex-wrap items-center gap-2 no-print">
+        <button id="tab-checklist" onclick="switchTab('checklist')" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-hs-dark text-hs-yellow shadow-sm flex items-center gap-1.5 cursor-pointer transition">
+          <i data-lucide="check-square" class="w-3.5 h-3.5"></i> <span data-i18n="tabChecklist">Live Checklist</span>
+        </button>
+        <button id="tab-logs" onclick="switchTab('logs')" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-white/80 text-hs-dark hover:bg-white flex items-center gap-1.5 cursor-pointer transition">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> <span data-i18n="tabLogs">Log Sheet &amp; Progress</span>
+        </button>
+        <button id="tab-allStores" onclick="switchTab('allStores')" class="hidden px-4 py-1.5 rounded-xl text-xs font-bold bg-white/80 text-hs-dark hover:bg-white flex items-center gap-1.5 cursor-pointer transition">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> <span data-i18n="tabAllStores">All Stores Overview</span>
+        </button>
+        <button id="tab-admin" onclick="switchTab('admin')" class="hidden px-4 py-1.5 rounded-xl text-xs font-bold bg-white/80 text-hs-dark hover:bg-white flex items-center gap-1.5 cursor-pointer transition">
+          <i data-lucide="settings" class="w-3.5 h-3.5"></i> <span data-i18n="tabAdmin">Admin Panel</span>
+          <span id="adminPendingBadge" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none animate-pulse">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="w-full px-4 sm:px-6 lg:px-8 py-5 flex-1">
+    <!-- TAB 1: LIVE CHECKLIST -->
+    <div id="view-checklist" class="space-y-5">
+      <!-- Pending Tasks Alert Banner -->
+      <div id="pendingAlertBanner" class="hidden bg-rose-50 border-2 border-rose-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 no-print">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-rose-700">
+          <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+          <span id="pendingAlertText">0 pending tasks remaining today.</span>
+        </div>
+        <button onclick="copyWhatsAppReport()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-sm">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i> <span data-i18n="copyWa">Copy WhatsApp Report</span>
+        </button>
+      </div>
+
+      <!-- Overall Store Progress Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 id="activeStoreHeading" class="text-base sm:text-lg font-extrabold text-hs-dark">Store Overview</h2>
+            <p id="activeDateSubtitle" class="text-xs text-slate-500 font-medium">Daily shift tasks &amp; live accountability</p>
+          </div>
+          <span id="storeOverallBadge" class="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-100 text-amber-900 tabular-nums">0% Done</span>
+        </div>
+        <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+          <div id="storeOverallBar" class="progress-fill h-full bg-gradient-to-r from-amber-400 via-hs-yellow to-emerald-500 rounded-full" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- 3 Shift Countdown Cards -->
+      <div id="shiftCardsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+
+      <!-- Role Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+        <div id="roleFilterPills" class="flex flex-wrap items-center gap-2"></div>
+        <div class="flex items-center gap-3 text-[11px] font-bold text-slate-500">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> <span data-i18n="primary">Primary</span></span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span> <span data-i18n="doubleCheck">Double Check</span></span>
+        </div>
+      </div>
+
+      <!-- 3 Task Columns -->
+      <div id="taskColumnsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Print-Only Sign-Off Block -->
+      <div class="print-only hidden mt-8 pt-5 border-t-2 border-slate-300">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-5">Shift Handover Sign-Off Verification</h3>
+        <div class="grid grid-cols-3 gap-8">
+          <div>
+            <div class="border-b border-slate-400 h-10 mb-1.5"></div>
+            <p class="text-xs font-bold text-slate-800">Store Manager</p>
+            <p class="text-[10px] text-slate-500">08:00 AM – 05:00 PM &bull; Name &amp; Signature</p>
+          </div>
+          <div>
+            <div class="border-b border-slate-400 h-10 mb-1.5"></div>
+            <p class="text-xs font-bold text-slate-800">Assistant Manager</p>
+            <p class="text-[10px] text-slate-500">04:00 PM – 01:00 AM &bull; Name &amp; Signature</p>
+          </div>
+          <div>
+            <div class="border-b border-slate-400 h-10 mb-1.5"></div>
+            <p class="text-xs font-bold text-slate-800">Senior Shopper</p>
+            <p class="text-[10px] text-slate-500">12:00 AM – 12:00 PM &bull; Name &amp; Signature</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: LOG SHEET & PROGRESS -->
+    <div id="view-logs" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="logFilterStore" onchange="renderLogSheet()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 outline-none"></select>
+          <select id="logFilterRole" onchange="renderLogSheet()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 outline-none">
+            <option value="all" data-i18n="allRoles">All Roles</option>
+            <option value="Store Manager" data-i18n="storeManager">Store Manager</option>
+            <option value="Assistant Manager" data-i18n="assistantManager">Assistant Manager</option>
+            <option value="Senior Shopper" data-i18n="seniorShopper">Senior Shopper</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="copyWhatsAppReport()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm cursor-pointer">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i> <span data-i18n="copyWa">Copy WhatsApp Report</span>
+          </button>
+          <button onclick="exportLogsCSV()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+          </button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold">
+              <th class="px-4 py-3" data-i18n="thDate">Date</th>
+              <th class="px-4 py-3" data-i18n="thTime">Time</th>
+              <th class="px-4 py-3" data-i18n="thUser">User</th>
+              <th class="px-4 py-3" data-i18n="thStore">Dark Store</th>
+              <th class="px-4 py-3" data-i18n="thRole">Role</th>
+              <th class="px-4 py-3" data-i18n="thTask">Task Name</th>
+              <th class="px-4 py-3" data-i18n="thType">Type</th>
+              <th class="px-4 py-3" data-i18n="thAction">Action</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: ALL STORES OVERVIEW (Leaderboard) -->
+    <div id="view-allStores" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-hs-dark">Store Leaderboard &amp; Ranking</h3>
+          <p class="text-[11px] text-slate-500">Ranked from highest to lowest completion percentage for the selected date.</p>
+        </div>
+        <button onclick="copyWhatsAppReport(true)" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Copy All-Stores WhatsApp Report
+        </button>
+      </div>
+      <div id="allStoresGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+
+    <!-- TAB 4: ADMIN PANEL -->
+    <div id="view-admin" class="hidden space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+          <h3 class="text-sm font-extrabold text-hs-dark flex items-center gap-2"><i data-lucide="key" class="w-4 h-4 text-amber-500"></i> Change Admin Password</h3>
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <input type="password" id="newAdminPinInput" placeholder="Enter your new password" class="w-full px-3 py-2 pr-10 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+              <button type="button" onclick="togglePasswordVisibility('newAdminPinInput', this)" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-hs-dark cursor-pointer" title="Show/Hide Password">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <button onclick="updateAdminPassword()" class="px-4 py-2 rounded-xl bg-hs-dark text-hs-yellow text-xs font-bold cursor-pointer">Save Password</button>
+          </div>
+          <p class="text-[11px] text-slate-500">Updates password for <b>mohammed.kaif.ext@hungerstation.com</b> and syncs to Google Sheet.</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+          <h3 class="text-sm font-extrabold text-hs-dark flex items-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4 text-emerald-500"></i> Add New Task</h3>
+          <input type="text" id="newTaskTitle" placeholder="Task name..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          <div class="flex gap-2">
+            <select id="newTaskRole" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+              <option value="sm">Store Manager</option>
+              <option value="am">Assistant Manager</option>
+              <option value="ss">Senior Shopper</option>
+            </select>
+            <select id="newTaskType" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+              <option value="Primary">Primary</option>
+              <option value="Double Check">Double Check</option>
+            </select>
+            <button onclick="addNewTask()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <h3 class="text-sm font-extrabold text-hs-dark mb-3">Manage All Tasks</h3>
+        <div id="adminTaskList" class="divide-y divide-slate-100 max-h-96 overflow-y-auto"></div>
+      </div>
+
+      <!-- MANAGE USERS (With Store Assignment & Admin Approval) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <h3 class="text-sm font-extrabold text-hs-dark flex items-center gap-2"><i data-lucide="users" class="w-4 h-4 text-indigo-500"></i> Manage Login Users &amp; Store Assignment</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+          <input type="text" id="newUserName" placeholder="Full Name" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          <input type="email" id="newUserUsername" placeholder="Email Address" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          <div class="relative">
+            <input type="password" id="newUserPassword" placeholder="Password" class="w-full px-3 py-2 pr-9 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+            <button type="button" onclick="togglePasswordVisibility('newUserPassword', this)" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-hs-dark cursor-pointer" title="Show/Hide Password">
+              <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <select id="newUserRole" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+            <option value="Store Manager">Store Manager</option>
+            <option value="Assistant Manager">Assistant Manager</option>
+            <option value="Senior Shopper">Senior Shopper</option>
+            <option value="Area Manager">Area Manager (Single Account)</option>
+            <option value="Regional Manager">Regional Manager (Single Account)</option>
+            <option value="admin">Admin (Full Access)</option>
+          </select>
+          <select id="newUserStore" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50"></select>
+          <button onclick="addNewUser()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">Add User</button>
+        </div>
+        <div id="adminUserList" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></div>
+      </div>
+
+      <!-- REGISTRATION SECURITY SETTINGS -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <h3 class="text-sm font-extrabold text-hs-dark flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i> Registration Security (Domain Lock &amp; Invite Code)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Allowed Email Domain</label>
+            <input type="text" id="adminAllowedDomainInput" placeholder="@hungerstation.com (leave blank for any)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Store Invite / Join Code</label>
+            <input type="text" id="adminInviteCodeInput" placeholder="e.g., HSM2026" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          </div>
+          <div class="flex items-end">
+            <button onclick="saveSecuritySettings()" class="w-full px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Save Security Settings</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MANAGE DARK STORES -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <h3 class="text-sm font-extrabold text-hs-dark flex items-center gap-2"><i data-lucide="store" class="w-4 h-4 text-amber-500"></i> Manage Dark Stores</h3>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input type="text" id="newStoreName" placeholder="New store name (e.g., Riyadh Olaya Dark Store)" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          <button onclick="addNewStore()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer">Add Store</button>
+        </div>
+        <div id="adminStoreList" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></div>
+      </div>
+
+      <!-- MANAGE BRAND LOGO -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+        <h3 class="text-sm font-extrabold text-hs-dark flex items-center gap-2"><i data-lucide="image" class="w-4 h-4 text-amber-500"></i> Edit Brand Logo</h3>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input type="url" id="adminLogoUrlInput" placeholder="https://example.com/hungerstation-logo.png" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+          <button onclick="saveCustomLogo()" class="px-4 py-2 rounded-xl bg-hs-dark text-hs-yellow text-xs font-bold cursor-pointer">Save Logo</button>
+          <button onclick="resetCustomLogo()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Reset</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="py-4 text-center text-xs text-slate-400 font-medium border-t border-slate-200/70 bg-white mt-8 no-print">
+    HungerStation Market Dark Store &bull; Live Google Sheets Sync Enabled
+  </footer>
+
+  <!-- TASK PROOF / NOTE MODAL -->
+  <div id="proofModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-lg font-extrabold text-hs-dark">Task Note &amp; Proof Photo</h3>
+          <p id="proofTaskTitle" class="text-xs font-bold text-indigo-700 mt-0.5">Task Name</p>
+        </div>
+        <button onclick="closeProofModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Comment / Invoice Number (Optional)</label>
+          <textarea id="proofNoteInput" rows="2" placeholder="e.g., POD uploaded, Invoice #45821..." class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-medium outline-none focus:border-hs-dark"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Evidence / Google Drive Link (Optional)</label>
+          <input type="url" id="proofLinkInput" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Upload Photo Directly (Camera / Gallery) <span class="text-rose-500">* (Mandatory)</span></label>
+          <input type="file" id="proofPhotoInput" accept="image/*" capture="environment" onchange="handleProofPhotoSelect(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+          <div id="proofPhotoPreviewWrap" class="hidden mt-2 relative inline-block">
+            <img id="proofPhotoPreview" src="" alt="Proof Preview" class="h-24 w-auto rounded-xl border border-slate-200 object-cover shadow-sm" />
+            <button type="button" onclick="clearProofPhoto()" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow cursor-pointer" title="Remove photo">&times;</button>
+          </div>
+        </div>
+        <p id="proofError" class="hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">Photo upload is mandatory! Please upload a photo to continue.</p>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="closeProofModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 cursor-pointer">Cancel</button>
+        <button id="proofSubmitBtn" onclick="submitProof()" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">Save Proof &amp; Complete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HANDOVER MODAL -->
+  <div id="handoverModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-lg font-extrabold text-hs-dark">Handover Task</h3>
+          <p id="handoverTaskTitle" class="text-xs font-bold text-amber-700 mt-0.5">Task Name</p>
+        </div>
+        <button onclick="closeHandoverModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Handover To (Role)</label>
+          <select id="handoverToRole" class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold bg-slate-50 outline-none focus:border-hs-dark">
+            <option value="Store Manager">Store Manager (08:00 AM - 05:00 PM)</option>
+            <option value="Assistant Manager">Assistant Manager (04:00 PM - 01:00 AM)</option>
+            <option value="Senior Shopper">Senior Shopper (12:00 AM - 12:00 PM)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Reason / Note (Optional)</label>
+          <textarea id="handoverNote" rows="2" placeholder="e.g., System slow, pending supplier reply..." class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-medium outline-none focus:border-hs-dark"></textarea>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="closeHandoverModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 cursor-pointer">Cancel</button>
+        <button onclick="submitHandover()" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white cursor-pointer">Confirm Handover</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGO EDIT MODAL -->
+  <div id="logoModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-lg font-extrabold text-hs-dark">Edit Brand Logo</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Paste a direct image URL (PNG/JPG/SVG).</p>
+        </div>
+        <button onclick="closeLogoModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="mt-4">
+        <label class="block text-xs font-bold text-slate-600 mb-1">Logo Image URL</label>
+        <input type="url" id="modalLogoUrlInput" placeholder="https://example.com/logo.png" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold outline-none focus:border-hs-dark" />
+      </div>
+      <div class="mt-5 flex items-center justify-between gap-2">
+        <button onclick="resetCustomLogo(); closeLogoModal();" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer">Reset Default</button>
+        <div class="flex gap-2">
+          <button onclick="closeLogoModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 cursor-pointer">Cancel</button>
+          <button onclick="saveCustomLogoFromModal()" class="px-5 py-2 rounded-xl text-xs font-bold bg-hs-dark text-hs-yellow cursor-pointer">Save Logo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 bg-hs-dark text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg no-print">
+    <span class="w-2 h-2 rounded-full bg-hs-yellow"></span>
+    <span id="toastMsg">Saved</span>
+  </div>
+
+  <script>
+    const GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycby-BYOPkk-R5YlWbbyt_7cy_XXVHHecTyvBEWAJ5CHSs6TVVszv05y9Q9Qh7JRi3cd-/exec';
+    const STORAGE_KEY = 'hsm_dark_store_v3';
+    const LANG_KEY = 'hsm_dashboard_lang_v1';
+    const SESSION_KEY = 'hsm_logged_in_user_v2';
+    const PRIMARY_ADMIN_EMAIL = 'mohammed.kaif.ext@hungerstation.com';
+
+    let currentLang = 'en';
+    const I18N = {
+      en: {
+        tabChecklist: 'Live Checklist',
+        tabLogs: 'Log Sheet & Progress',
+        tabAllStores: 'All Stores Overview',
+        tabAdmin: 'Admin Panel',
+        printPdf: 'Print / PDF',
+        langBtn: 'العربية',
+        allRoles: 'All Roles',
+        storeManager: 'Store Manager',
+        assistantManager: 'Assistant Manager',
+        seniorShopper: 'Senior Shopper',
+        areaManager: 'Area Manager',
+        regionalManager: 'Regional Manager',
+        progress: 'Progress',
+        pending: 'Pending',
+        allDone: 'All tasks completed!',
+        noteProof: 'Note/Proof',
+        editProof: 'Edit Proof',
+        handover: 'Handover →',
+        copyWa: 'Copy WhatsApp Report',
+        primary: 'Primary',
+        doubleCheck: 'Double Check',
+        activeShift: 'ACTIVE SHIFT',
+        startingIn: 'STARTING IN',
+        shiftEnded: 'SHIFT ENDED',
+        remaining: 'remaining',
+        untilShiftStarts: 'until shift starts',
+        nextShiftIn: 'next shift in',
+        doneText: 'Done',
+        trackingDate: 'Tracking Date',
+        thDate: 'Date',
+        thTime: 'Time',
+        thUser: 'User',
+        thStore: 'Dark Store',
+        thRole: 'Role',
+        thTask: 'Task Name',
+        thType: 'Type',
+        thAction: 'Action',
+        pendingBanner: (n, s, d) => `${n} pending task${n === 1 ? '' : 's'} remaining for ${s} on ${d}.`
+      },
+      ar: {
+        tabChecklist: 'قائمة المهام المباشرة',
+        tabLogs: 'سجل المهام والتقدم',
+        tabAllStores: 'نظرة عامة على جميع المتاجر',
+        tabAdmin: 'لوحة التحكم',
+        printPdf: 'طباعة / PDF',
+        langBtn: 'English',
+        allRoles: 'جميع الأدوار',
+        storeManager: 'مدير المتجر',
+        assistantManager: 'مساعد المدير',
+        seniorShopper: 'كبير المتسوقين',
+        areaManager: 'مدير المنطقة',
+        regionalManager: 'المدير الإقليمي',
+        progress: 'التقدم',
+        pending: 'قيد الانتظار',
+        allDone: 'تم إكمال جميع المهام!',
+        noteProof: 'ملاحظة / إثبات',
+        editProof: 'تعديل الإثبات',
+        handover: 'تسليم ←',
+        copyWa: 'نسخ تقرير واتساب',
+        primary: 'أساسي',
+        doubleCheck: 'مراجعة مزدوجة',
+        activeShift: 'الوردية نشطة',
+        startingIn: 'تبدأ خلال',
+        shiftEnded: 'انتهت الوردية',
+        remaining: 'متبقي',
+        untilShiftStarts: 'حتى بدء الوردية',
+        nextShiftIn: 'الوردية القادمة خلال',
+        doneText: 'مكتمل',
+        trackingDate: 'تاريخ المتابعة',
+        thDate: 'التاريخ',
+        thTime: 'الوقت',
+        thUser: 'المستخدم',
+        thStore: 'المتجر',
+        thRole: 'الدور',
+        thTask: 'اسم المهمة',
+        thType: 'النوع',
+        thAction: 'الإجراء',
+        pendingBanner: (n, s, d) => `متبقي ${n} مهمة معلقة لمتجر ${s} بتاريخ ${d}.`
+      }
+    };
+
+    const TASK_TRANSLATIONS_AR = {
+      'Cycle Count Comment': 'تعليق الجرد الدوري',
+      'Pending Cancel Order + Comment': 'الطلبات المعلقة للإلغاء + تعليق',
+      'Credit note': 'إشعار دائن',
+      'Disposal & dumping full documentation via POD': 'توثيق الإتلاف والتخلص بالكامل عبر POD',
+      'Invoice Master issue (Invoice Tracker)': 'مشكلة الفاتورة الرئيسية (متتبع الفواتير)',
+      'Daily Cycle Count same time close': 'إغلاق الجرد الدوري اليومي في نفس الوقت',
+      'PutAway': 'تسكين وترتيب البضائع (PutAway)',
+      'Expiry check and out from system': 'فحص تاريخ الصلاحية والإخراج من النظام',
+      'Daily Checklist': 'قائمة التحقق اليومية',
+      'Pending Reserve - DS / Supplier': 'الحجوزات المعلقة - المتجر / المورد',
+      'Weekly Cycle count': 'الجرد الدوري الأسبوعي',
+      'Fixing order check': 'مراجعة وتعديل الطلبات',
+      'Inbound DC': 'الوارد من مركز التوزيع (Inbound DC)',
+      'Outbound DC': 'الصادر إلى مركز التوزيع (Outbound DC)',
+      'Compensation Upload with Evidence': 'رفع التعويضات مع الإثبات'
+    };
+
+    function t(key) {
+      return (I18N[currentLang] && I18N[currentLang][key] !== undefined) ? I18N[currentLang][key] : (I18N.en[key] || key);
+    }
+
+    function translateTaskTitle(title) {
+      if (currentLang !== 'ar' || !title) return title;
+      return TASK_TRANSLATIONS_AR[title.trim()] || title;
+    }
+
+    function translateTaskType(type) {
+      if (currentLang !== 'ar') return type;
+      return type === 'Double Check' ? 'مراجعة مزدوجة' : 'أساسي';
+    }
+
+    function translateRoleName(roleName) {
+      if (currentLang !== 'ar') return roleName;
+      const map = {
+        'Store Manager': 'مدير المتجر',
+        'Assistant Manager': 'مساعد المدير',
+        'Senior Shopper': 'كبير المتسوقين',
+        'Area Manager': 'مدير المنطقة',
+        'Regional Manager': 'المدير الإقليمي',
+        'admin': 'مدير النظام'
+      };
+      return map[roleName] || roleName;
+    }
+
+    function applyLanguage(lang) {
+      currentLang = lang === 'ar' ? 'ar' : 'en';
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+      const btnText = document.getElementById('langToggleText');
+      if (btnText) btnText.textContent = t('langBtn');
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (I18N[currentLang][k] && typeof I18N[currentLang][k] === 'string') {
+          el.textContent = I18N[currentLang][k];
+        }
+      });
+      if (currentTab === 'checklist') renderChecklistView();
+      if (currentTab === 'logs') renderLogSheet();
+      if (currentTab === 'allStores') renderAllStoresOverview();
+      if (currentTab === 'admin') renderAdminPanel();
+      updateClocks();
+    }
+
+    function toggleLanguage() {
+      const next = currentLang === 'en' ? 'ar' : 'en';
+      try { localStorage.setItem(LANG_KEY, next); } catch (e) {}
+      applyLanguage(next);
+      showToast(next === 'ar' ? 'تم التغيير إلى اللغة العربية' : 'Switched to English');
+    }
+
+    const DEFAULT_STORES = [
+      'Abha Abha Dark Store',
+      'Abha Al Mahalah Dark Store',
+      'Jeddah Al Safa 2 Dark Store',
+      'Jeddah Mohammadiyah Dark Store',
+      'Jeddah Sanabil Dark Store',
+      'Jeddah Al Nakheel Dark Store',
+      'Jeddah Ar Rawdhah Dark Store',
+      'Jeddah As Safa Dark Store',
+      'Jezan Dark Store',
+      'Najran Al Amir Mishal Dark Store',
+      'Khamis Khamis Masheet Dark Store'
+    ];
+
+    const ROLES = [
+      { id: 'sm', name: 'Store Manager', shiftLabel: '08:00 AM - 05:00 PM', startHour: 8, endHour: 17, barColor: 'bg-amber-400', icon: 'briefcase' },
+      { id: 'am', name: 'Assistant Manager', shiftLabel: '04:00 PM - 01:00 AM', startHour: 16, endHour: 1, barColor: 'bg-indigo-500', icon: 'shield-check' },
+      { id: 'ss', name: 'Senior Shopper', shiftLabel: '12:00 AM - 12:00 PM', startHour: 0, endHour: 12, barColor: 'bg-emerald-500', icon: 'shopping-bag' }
+    ];
+
+    const DEFAULT_TASKS = [
+      { id: 't1', roleId: 'sm', title: 'Cycle Count Comment', type: 'Primary' },
+      { id: 't2', roleId: 'sm', title: 'Pending Cancel Order + Comment', type: 'Primary' },
+      { id: 't3', roleId: 'sm', title: 'Credit note', type: 'Primary' },
+      { id: 't4', roleId: 'sm', title: 'Disposal & dumping full documentation via POD', type: 'Primary' },
+      { id: 't5', roleId: 'sm', title: 'Invoice Master issue (Invoice Tracker)', type: 'Primary' },
+      { id: 't6', roleId: 'sm', title: 'Daily Cycle Count same time close', type: 'Primary' },
+      { id: 't7', roleId: 'sm', title: 'PutAway', type: 'Primary' },
+      { id: 't8', roleId: 'sm', title: 'Expiry check and out from system', type: 'Primary' },
+      { id: 't9', roleId: 'sm', title: 'Daily Checklist', type: 'Primary' },
+      { id: 't10', roleId: 'am', title: 'Pending Reserve - DS / Supplier', type: 'Double Check' },
+      { id: 't11', roleId: 'am', title: 'Invoice Master issue (Invoice Tracker)', type: 'Double Check' },
+      { id: 't12', roleId: 'am', title: 'Daily Cycle Count same time close', type: 'Double Check' },
+      { id: 't13', roleId: 'am', title: 'Weekly Cycle count', type: 'Primary' },
+      { id: 't14', roleId: 'am', title: 'PutAway', type: 'Double Check' },
+      { id: 't15', roleId: 'am', title: 'Expiry check and out from system', type: 'Double Check' },
+      { id: 't16', roleId: 'am', title: 'Daily Checklist', type: 'Primary' },
+      { id: 't17', roleId: 'am', title: 'Fixing order check', type: 'Double Check' },
+      { id: 't18', roleId: 'am', title: 'Inbound DC', type: 'Double Check' },
+      { id: 't19', roleId: 'am', title: 'Outbound DC', type: 'Double Check' },
+      { id: 't20', roleId: 'am', title: 'Compensation Upload with Evidence', type: 'Primary' },
+      { id: 't21', roleId: 'ss', title: 'Pending Reserve - DS / Supplier', type: 'Primary' },
+      { id: 't22', roleId: 'ss', title: 'Invoice Master issue (Invoice Tracker)', type: 'Primary' },
+      { id: 't23', roleId: 'ss', title: 'Daily Cycle Count same time close', type: 'Primary' },
+      { id: 't24', roleId: 'ss', title: 'Weekly Cycle count', type: 'Primary' },
+      { id: 't25', roleId: 'ss', title: 'PutAway', type: 'Primary' },
+      { id: 't26', roleId: 'ss', title: 'Expiry check and out from system', type: 'Primary' },
+      { id: 't27', roleId: 'ss', title: 'Daily Checklist', type: 'Primary' },
+      { id: 't28', roleId: 'ss', title: 'Fixing order check', type: 'Double Check' },
+      { id: 't29', roleId: 'ss', title: 'Inbound DC', type: 'Primary' },
+      { id: 't30', roleId: 'ss', title: 'Outbound DC', type: 'Primary' },
+      { id: 't31', roleId: 'ss', title: 'Compensation Upload with Evidence', type: 'Double Check' }
+    ];
+
+    let appData = {
+      stores: [...DEFAULT_STORES],
+      tasks: [...DEFAULT_TASKS],
+      storeStates: {},
+      logs: [],
+      allowedEmailDomain: '@hungerstation.com',
+      inviteCode: 'HSM2026',
+      brandTitle: 'HungerStation Market',
+      logoUrl: '',
+      users: [
+        { id: 'u_primary_admin', name: 'Mohammed Kaif', username: PRIMARY_ADMIN_EMAIL, password: '1234', role: 'admin', assignedStore: 'all', approved: true }
+      ]
+    };
+
+    let currentStore = DEFAULT_STORES[0];
+    let selectedDate = new Date().toISOString().slice(0, 10);
+    let currentTab = 'checklist';
+    let currentRoleFilter = 'all';
+    let isAdmin = false;
+    let currentUser = null;
+    let activeHandoverTaskId = null;
+    let activeProofTaskId = null;
+    let proofModalCompletesTask = false;
+    let currentProofPhotoData = '';
+
+    function isPrimaryAdmin(user) {
+      return Boolean(user && (user.role === 'admin' || (user.username && user.username.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase())));
+    }
+
+    function saveSession(user) {
+      const payload = JSON.stringify(user);
+      try { localStorage.setItem(SESSION_KEY, payload); } catch (e) {}
+      try { sessionStorage.setItem(SESSION_KEY, payload); } catch (e) {}
+      try { window.name = 'HSM_SESSION:' + payload; } catch (e) {}
+      try { document.cookie = `${SESSION_KEY}=${encodeURIComponent(payload)}; path=/; max-age=2592000; SameSite=Lax`; } catch (e) {}
+    }
+
+    function getSavedSession() {
+      let raw = null;
+      try { raw = localStorage.getItem(SESSION_KEY); } catch (e) {}
+      if (!raw) { try { raw = sessionStorage.getItem(SESSION_KEY); } catch (e) {} }
+      if (!raw) {
+        try {
+          if (typeof window.name === 'string' && window.name.startsWith('HSM_SESSION:')) {
+            raw = window.name.slice('HSM_SESSION:'.length);
+          }
+        } catch (e) {}
+      }
+      if (!raw) {
+        try {
+          const match = document.cookie.match(new RegExp('(?:^|; )' + SESSION_KEY + '=([^;]*)'));
+          if (match) raw = decodeURIComponent(match[1]);
+        } catch (e) {}
+      }
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function clearSession() {
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+      try { if (typeof window.name === 'string' && window.name.startsWith('HSM_SESSION:')) window.name = ''; } catch (e) {}
+      try { document.cookie = `${SESSION_KEY}=; path=/; max-age=0; SameSite=Lax`; } catch (e) {}
+    }
+
+    function getStateKey(storeName, dateStr) {
+      return `${storeName}__${dateStr || selectedDate}`;
+    }
+
+    function handleProofPhotoSelect(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const maxDim = 640;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          currentProofPhotoData = canvas.toDataURL('image/jpeg', 0.65);
+          document.getElementById('proofPhotoPreview').src = currentProofPhotoData;
+          document.getElementById('proofPhotoPreviewWrap').classList.remove('hidden');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearProofPhoto() {
+      currentProofPhotoData = '';
+      const fIn = document.getElementById('proofPhotoInput');
+      if (fIn) fIn.value = '';
+      const wrap = document.getElementById('proofPhotoPreviewWrap');
+      if (wrap) wrap.classList.add('hidden');
+      const prev = document.getElementById('proofPhotoPreview');
+      if (prev) prev.src = '';
+    }
+
+    function openProofModal(taskId, markComplete = false) {
+      const task = appData.tasks.find(tk => tk.id === taskId);
+      if (!task) return;
+      activeProofTaskId = taskId;
+      proofModalCompletesTask = markComplete;
+      const st = (appData.storeStates[getStateKey(currentStore, selectedDate)] || {})[taskId] || {};
+      document.getElementById('proofTaskTitle').textContent = translateTaskTitle(task.title);
+      document.getElementById('proofNoteInput').value = st.proofNote || '';
+      document.getElementById('proofLinkInput').value = st.proofLink || '';
+      currentProofPhotoData = st.proofPhoto || '';
+      const fIn = document.getElementById('proofPhotoInput');
+      if (fIn) fIn.value = '';
+      if (currentProofPhotoData) {
+        document.getElementById('proofPhotoPreview').src = currentProofPhotoData;
+        document.getElementById('proofPhotoPreviewWrap').classList.remove('hidden');
+      } else {
+        document.getElementById('proofPhotoPreviewWrap').classList.add('hidden');
+      }
+      document.getElementById('proofError').classList.add('hidden');
+      const btn = document.getElementById('proofSubmitBtn');
+      if (btn) btn.textContent = markComplete ? 'Save Proof & Complete' : 'Save Proof';
+      document.getElementById('proofModal').classList.remove('hidden');
+      document.getElementById('proofModal').classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeProofModal() {
+      activeProofTaskId = null;
+      proofModalCompletesTask = false;
+      currentProofPhotoData = '';
+      document.getElementById('proofModal').classList.add('hidden');
+      document.getElementById('proofModal').classList.remove('flex');
+      renderChecklistView();
+    }
+
+    function submitProof() {
+      if (!activeProofTaskId) return;
+      const note = document.getElementById('proofNoteInput').value.trim();
+      const link = document.getElementById('proofLinkInput').value.trim();
+      const photo = currentProofPhotoData || '';
+      const errEl = document.getElementById('proofError');
+
+      if (!photo) {
+        errEl.textContent = 'Photo upload is mandatory! Please upload a photo to continue.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+
+      const sKey = getStateKey(currentStore, selectedDate);
+      if (!appData.storeStates[sKey]) appData.storeStates[sKey] = {};
+      const task = appData.tasks.find(tk => tk.id === activeProofTaskId);
+      if (!task) return;
+      const roleObj = ROLES.find(r => r.id === task.roleId);
+      const existing = appData.storeStates[sKey][activeProofTaskId] || { completed: false, completedAt: null, handover: null };
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+      const shouldComplete = proofModalCompletesTask || Boolean(existing.completed);
+      appData.storeStates[sKey][activeProofTaskId] = Object.assign({}, existing, {
+        proofNote: note,
+        proofLink: link,
+        proofPhoto: photo,
+        completed: shouldComplete,
+        completedAt: shouldComplete ? timeStr : existing.completedAt
+      });
+
+      let newLog = null;
+      if (proofModalCompletesTask) {
+        const proofLabel = [note, link, photo ? 'Photo Uploaded' : ''].filter(Boolean).join(' | ');
+        newLog = {
+          id: 'log_' + Date.now(), date: selectedDate, time: timeStr,
+          user: currentUser ? `${currentUser.name} (${currentUser.role === 'admin' ? 'Admin' : currentUser.role})` : 'User',
+          store: currentStore, role: roleObj ? roleObj.name : task.roleId,
+          taskId: task.id, taskTitle: task.title, taskType: task.type,
+          action: `Completed (Proof: ${proofLabel})`
+        };
+        appData.logs.unshift(newLog);
+      }
+
+      saveAppData(newLog);
+      const wasCompleted = proofModalCompletesTask;
+      if (wasCompleted) playSound('done');
+      closeProofModal();
+      if (currentTab === 'logs') renderLogSheet();
+      showToast(wasCompleted ? 'Task completed with photo proof & moved to Log Sheet!' : 'Proof / Photo saved!');
+    }
+
+    // ---- SOUND ALERTS SYSTEM (Web Audio API) ----
+    let soundEnabled = true;
+    const firedShiftAlerts = {};
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('soundToggleBtn');
+      if (btn) {
+        btn.className = soundEnabled
+          ? 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-emerald-700 border border-hs-dark/10 hover:bg-emerald-50 transition cursor-pointer shadow-sm'
+          : 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-slate-400 border border-hs-dark/10 hover:bg-slate-50 transition cursor-pointer shadow-sm';
+        btn.innerHTML = `<i data-lucide="${soundEnabled ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i><span id="soundToggleText" class="hidden sm:inline">${soundEnabled ? 'Sound ON' : 'Muted'}</span>`;
+        lucide.createIcons();
+      }
+      if (soundEnabled) playSound('done');
+      showToast(soundEnabled ? 'Alert sounds enabled!' : 'Alert sounds muted');
+    }
+
+    function playSound(type) {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const playTone = (freq, start, dur, wave = 'sine', vol = 0.16) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(vol, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + dur);
+        };
+        if (type === 'done') {
+          playTone(523.25, now, 0.14, 'sine', 0.16);
+          playTone(659.25, now + 0.12, 0.16, 'sine', 0.16);
+          playTone(783.99, now + 0.24, 0.30, 'sine', 0.18);
+        } else if (type === 'handover') {
+          playTone(440, now, 0.15, 'triangle', 0.18);
+          playTone(587.33, now + 0.18, 0.25, 'triangle', 0.18);
+        } else if (type === 'pending') {
+          playTone(740, now, 0.14, 'square', 0.08);
+          playTone(740, now + 0.22, 0.14, 'square', 0.08);
+          playTone(880, now + 0.44, 0.28, 'square', 0.10);
+        }
+      } catch (e) {}
+    }
+
+    function checkShiftPendingAlerts(role, info) {
+      if (info.status !== 'ACTIVE SHIFT') return;
+      const stats = getRoleStats(currentStore, role.id);
+      const pending = stats.total - stats.done;
+      if (pending <= 0) return;
+      const parts = (info.timeStr || '').split(':');
+      if (parts.length !== 3) return;
+      const minsLeft = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+      const secLeft = parseInt(parts[2], 10);
+      [{ min: 60, label: '1 hour' }, { min: 30, label: '30 minutes' }].forEach(tg => {
+        const key = `${selectedDate}_${currentStore}_${role.id}_${tg.min}`;
+        if (minsLeft === tg.min && secLeft <= 5 && !firedShiftAlerts[key]) {
+          firedShiftAlerts[key] = true;
+          playSound('pending');
+          showToast(`Alert: ${pending} pending task(s) for ${role.name} (${tg.label} left!)`);
+        }
+      });
+    }
+
+    function setSyncStatus(state, text) {
+      const el = document.getElementById('syncStatusBadge');
+      if (!el) return;
+      const dot = state === 'ok' ? 'bg-emerald-500' : state === 'syncing' ? 'bg-amber-400 animate-pulse' : 'bg-amber-500';
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dot}"></span><span>${text}</span>`;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('hidden'); toast.classList.add('flex');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2800);
+    }
+
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      btn.innerHTML = `<i data-lucide="${isPassword ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      lucide.createIcons();
+    }
+
+    function applyUserSession(user) {
+      currentUser = user;
+      isAdmin = user.role === 'admin' || user.role === 'Area Manager' || user.role === 'Regional Manager';
+      document.getElementById('loginScreen').classList.add('hidden');
+      const badgeTextEl = document.getElementById('userBadgeText');
+      if (badgeTextEl) {
+        badgeTextEl.textContent = user.role === 'admin' ? `${user.name} • Admin` : `${user.name} • ${user.role}`;
+      }
+      document.getElementById('tab-allStores').classList.toggle('hidden', !isAdmin);
+      document.getElementById('tab-admin').classList.toggle('hidden', !isAdmin);
+      document.getElementById('logoEditBadge').classList.toggle('hidden', !isAdmin);
+      if (isAdmin) document.getElementById('logoEditBadge').classList.add('flex');
+
+      if (!isAdmin && user.assignedStore && user.assignedStore !== 'all' && appData.stores.includes(user.assignedStore)) {
+        currentStore = user.assignedStore;
+      }
+      populateSelectors();
+      updatePendingApprovalBadge();
+      if (!isAdmin && (currentTab === 'allStores' || currentTab === 'admin')) switchTab('checklist');
+      else renderChecklistView();
+      lucide.createIcons();
+    }
+
+    function switchAuthMode(mode) {
+      const signInForm = document.getElementById('signInForm');
+      const registerForm = document.getElementById('registerForm');
+      const tabIn = document.getElementById('authTabSignIn');
+      const tabReg = document.getElementById('authTabRegister');
+      if (mode === 'register') {
+        signInForm.classList.add('hidden');
+        registerForm.classList.remove('hidden');
+        tabReg.className = 'py-2 rounded-lg text-xs font-extrabold bg-white text-hs-dark shadow-sm cursor-pointer transition';
+        tabIn.className = 'py-2 rounded-lg text-xs font-extrabold text-slate-500 hover:text-hs-dark cursor-pointer transition';
+      } else {
+        registerForm.classList.add('hidden');
+        signInForm.classList.remove('hidden');
+        tabIn.className = 'py-2 rounded-lg text-xs font-extrabold bg-white text-hs-dark shadow-sm cursor-pointer transition';
+        tabReg.className = 'py-2 rounded-lg text-xs font-extrabold text-slate-500 hover:text-hs-dark cursor-pointer transition';
+      }
+    }
+
+    function toggleRegStoreSelect() {
+      const role = document.getElementById('regRole')?.value;
+      const wrap = document.getElementById('regStoreWrapper');
+      if (wrap) wrap.classList.toggle('hidden', role === 'Area Manager' || role === 'Regional Manager');
+    }
+
+    function handleSelfRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const role = document.getElementById('regRole').value;
+      const selectedStore = (role === 'Area Manager' || role === 'Regional Manager') ? 'all' : (document.getElementById('regStore')?.value || appData.stores[0]);
+      const inviteCodeInput = document.getElementById('regInviteCode').value.trim();
+      const password = document.getElementById('regPassword').value.trim();
+      const errEl = document.getElementById('regError');
+
+      if (!name || !email || !inviteCodeInput || !password) {
+        errEl.textContent = 'Please fill all fields.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const requiredDomain = (appData.allowedEmailDomain || '').trim().toLowerCase();
+      if (requiredDomain && !email.endsWith(requiredDomain)) {
+        errEl.textContent = `Only ${requiredDomain} email addresses are allowed.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const requiredCode = String(appData.inviteCode || 'HSM2026').trim();
+      if (requiredCode && inviteCodeInput !== requiredCode) {
+        errEl.textContent = 'Invalid Store Invite Code. Ask your Admin.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const existingUser = (appData.users || []).find(u => u.username && u.username.trim().toLowerCase() === email);
+      if (existingUser) {
+        errEl.textContent = existingUser.approved === false
+          ? 'This email is already registered and waiting for Admin approval.'
+          : 'This email is already registered. Please Sign In.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      if (role === 'Area Manager' && (appData.users || []).some(u => u.role === 'Area Manager')) {
+        errEl.textContent = 'Area Manager account already exists (Only 1 allowed).';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      if (role === 'Regional Manager' && (appData.users || []).some(u => u.role === 'Regional Manager')) {
+        errEl.textContent = 'Regional Manager account already exists (Only 1 allowed).';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      const newUser = { id: 'u_' + Date.now(), name, username: email, password, role, assignedStore: selectedStore, approved: false };
+      if (!Array.isArray(appData.users)) appData.users = [];
+      appData.users.push(newUser);
+      saveAppData();
+      updatePendingApprovalBadge();
+      document.getElementById('registerForm').reset();
+      switchAuthMode('signin');
+      const lErr = document.getElementById('loginError');
+      lErr.textContent = 'Account created! Waiting for Admin approval.';
+      lErr.className = 'text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2';
+      lErr.classList.remove('hidden');
+      showToast('Account sent for Admin approval!');
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const uname = document.getElementById('loginUsername').value.trim().toLowerCase();
+      const pwd = document.getElementById('loginPassword').value.trim();
+      const lErr = document.getElementById('loginError');
+      const found = (appData.users || []).find(u => u.username && u.username.toLowerCase() === uname && String(u.password) === pwd);
+      if (!found) {
+        lErr.textContent = 'Invalid email or password.';
+        lErr.className = 'text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2';
+        lErr.classList.remove('hidden');
+        return;
+      }
+      if (found.approved === false && found.username.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+        lErr.textContent = 'Your account is pending approval by Admin.';
+        lErr.className = 'text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2';
+        lErr.classList.remove('hidden');
+        return;
+      }
+      lErr.classList.add('hidden');
+      saveSession(found);
+      applyUserSession(found);
+      showToast(`Welcome, ${found.name}!`);
+    }
+
+    function handleLogout() {
+      currentUser = null;
+      isAdmin = false;
+      clearSession();
+      document.getElementById('loginUsername').value = '';
+      document.getElementById('loginPassword').value = '';
+      document.getElementById('loginScreen').classList.remove('hidden');
+      showToast('Signed out');
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['checklist', 'logs', 'allStores', 'admin'].forEach(id => {
+        document.getElementById(`view-${id}`).classList.toggle('hidden', id !== tab);
+        const btn = document.getElementById(`tab-${id}`);
+        if (btn) {
+          btn.className = (id === tab ? 'px-4 py-1.5 rounded-xl text-xs font-bold bg-hs-dark text-hs-yellow shadow-sm flex items-center gap-1.5 cursor-pointer transition' : 'px-4 py-1.5 rounded-xl text-xs font-bold bg-white/80 text-hs-dark hover:bg-white flex items-center gap-1.5 cursor-pointer transition');
+          if ((id === 'admin' || id === 'allStores') && !isAdmin) btn.classList.add('hidden');
+        }
+      });
+      if (tab === 'checklist') renderChecklistView();
+      if (tab === 'logs') renderLogSheet();
+      if (tab === 'allStores') renderAllStoresOverview();
+      if (tab === 'admin') renderAdminPanel();
+    }
+
+    function openLogoModalIfAdmin() {
+      if (!isAdmin) return;
+      document.getElementById('modalLogoUrlInput').value = appData.logoUrl || '';
+      document.getElementById('logoModal').classList.remove('hidden');
+      document.getElementById('logoModal').classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeLogoModal() {
+      document.getElementById('logoModal').classList.add('hidden');
+      document.getElementById('logoModal').classList.remove('flex');
+    }
+
+    function saveCustomLogoFromModal() {
+      appData.logoUrl = document.getElementById('modalLogoUrlInput').value.trim();
+      applyBrandLogo();
+      saveAppData();
+      closeLogoModal();
+      showToast(appData.logoUrl ? 'Logo updated!' : 'Default logo restored');
+    }
+
+    function saveCustomLogo() {
+      appData.logoUrl = document.getElementById('adminLogoUrlInput').value.trim();
+      applyBrandLogo();
+      saveAppData();
+      showToast(appData.logoUrl ? 'Logo updated!' : 'Default logo restored');
+    }
+
+    function resetCustomLogo() {
+      appData.logoUrl = '';
+      const aIn = document.getElementById('adminLogoUrlInput');
+      if (aIn) aIn.value = '';
+      const mIn = document.getElementById('modalLogoUrlInput');
+      if (mIn) mIn.value = '';
+      applyBrandLogo();
+      saveAppData();
+      showToast('Default HungerStation logo restored');
+    }
+
+    function applyBrandLogo() {
+      const url = (appData.logoUrl || '').trim();
+      const loginEl = document.getElementById('loginLogoGraphic');
+      const headerEl = document.getElementById('brandLogoGraphic');
+      const defaultLoginSvg = `<svg class="w-16 h-16" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="HungerStation Logo"><rect width="100" height="100" fill="#00AEEF"/><rect x="16" y="16" width="68" height="68" rx="18" fill="#FFE600" stroke="#5D220E" stroke-width="5"/><path d="M35 30H45V46L55 43V30H65V70H55V52L45 55V70H35V30Z" fill="#5D220E"/></svg>`;
+      const defaultHeaderSvg = `<svg class="w-9 h-9" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="HungerStation Logo"><rect width="100" height="100" fill="#00AEEF"/><rect x="16" y="16" width="68" height="68" rx="18" fill="#FFE600" stroke="#5D220E" stroke-width="5"/><path d="M35 30H45V46L55 43V30H65V70H55V52L45 55V70H35V30Z" fill="#5D220E"/></svg>`;
+      if (loginEl) loginEl.innerHTML = url ? `<img src="${url}" alt="Brand Logo" class="w-full h-full object-contain bg-white p-1" />` : defaultLoginSvg;
+      if (headerEl) headerEl.innerHTML = url ? `<img src="${url}" alt="Brand Logo" class="w-full h-full object-contain bg-white p-0.5" />` : defaultHeaderSvg;
+    }
+
+    function openHandoverModal(taskId) {
+      const task = appData.tasks.find(tk => tk.id === taskId);
+      if (!task) return;
+      activeHandoverTaskId = taskId;
+      document.getElementById('handoverTaskTitle').textContent = translateTaskTitle(task.title);
+      document.getElementById('handoverNote').value = '';
+      document.getElementById('handoverModal').classList.remove('hidden');
+      document.getElementById('handoverModal').classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeHandoverModal() {
+      activeHandoverTaskId = null;
+      document.getElementById('handoverModal').classList.add('hidden');
+      document.getElementById('handoverModal').classList.remove('flex');
+    }
+
+    function submitHandover() {
+      if (!activeHandoverTaskId) return;
+      const toRole = document.getElementById('handoverToRole').value;
+      const note = document.getElementById('handoverNote').value.trim();
+      const sKey = getStateKey(currentStore, selectedDate);
+      if (!appData.storeStates[sKey]) appData.storeStates[sKey] = {};
+      const task = appData.tasks.find(tk => tk.id === activeHandoverTaskId);
+      if (!task) return;
+      const roleObj = ROLES.find(r => r.id === task.roleId);
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      const existing = appData.storeStates[sKey][activeHandoverTaskId] || {};
+      appData.storeStates[sKey][activeHandoverTaskId] = Object.assign({}, existing, {
+        completed: false,
+        completedAt: null,
+        handover: { to: toRole, note: note, at: timeStr, by: currentUser ? currentUser.name : 'Staff' }
+      });
+      const newLog = {
+        id: 'log_' + Date.now(), date: selectedDate, time: timeStr,
+        user: currentUser ? `${currentUser.name} (${currentUser.role === 'admin' ? 'Admin' : currentUser.role})` : 'User',
+        store: currentStore, role: roleObj ? roleObj.name : task.roleId,
+        taskId: task.id, taskTitle: task.title, taskType: task.type,
+        action: `Handover -> ${toRole}${note ? ' (' + note + ')' : ''}`
+      };
+      appData.logs.unshift(newLog);
+      saveAppData(newLog);
+      playSound('handover');
+      closeHandoverModal();
+      renderChecklistView();
+      if (currentTab === 'logs') renderLogSheet();
+      showToast(`Task handed over to ${toRole}`);
+    }
+
+    function copyWhatsAppReport(allStores = false) {
+      let text = '';
+      if (allStores) {
+        const ranked = appData.stores.map(s => ({ store: s, ...getStoreStats(s) })).sort((a, b) => b.pct - a.pct);
+        text = `*HungerStation Market — All Stores Report*\nDate: ${selectedDate}\n\n` +
+          ranked.map((r, i) => `${i + 1}. ${r.store}: *${r.pct}%* (${r.done}/${r.total})`).join('\n');
+      } else {
+        const st = getStoreStats(currentStore);
+        const roleLines = ROLES.map(r => {
+          const rs = getRoleStats(currentStore, r.id);
+          return `• ${r.name}: ${rs.pct}% (${rs.done}/${rs.total})`;
+        }).join('\n');
+        text = `*HungerStation Market — Daily Report*\nStore: *${currentStore}*\nDate: ${selectedDate}\nOverall: *${st.pct}%* (${st.done}/${st.total})\nPending: ${st.total - st.done}\n\n${roleLines}`;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('WhatsApp Report copied!');
+    }
+
+    function populateSelectors() {
+      const sel = document.getElementById('storeSelector');
+      if (sel) {
+        if (!isAdmin && currentUser && currentUser.assignedStore && currentUser.assignedStore !== 'all' && appData.stores.includes(currentUser.assignedStore)) {
+          sel.innerHTML = `<option value="${currentUser.assignedStore}">${currentUser.assignedStore}</option>`;
+          sel.value = currentUser.assignedStore;
+          sel.disabled = true;
+        } else {
+          sel.innerHTML = appData.stores.map(s => `<option value="${s}">${s}</option>`).join('');
+          sel.value = appData.stores.includes(currentStore) ? currentStore : appData.stores[0];
+          sel.disabled = false;
+        }
+      }
+      const lSel = document.getElementById('logFilterStore');
+      if (lSel) {
+        if (!isAdmin && currentUser && currentUser.assignedStore && currentUser.assignedStore !== 'all' && appData.stores.includes(currentUser.assignedStore)) {
+          lSel.innerHTML = `<option value="${currentUser.assignedStore}">${currentUser.assignedStore}</option>`;
+          lSel.value = currentUser.assignedStore;
+          lSel.disabled = true;
+        } else {
+          lSel.innerHTML = `<option value="all">All ${appData.stores.length} Dark Stores</option>` + appData.stores.map(s => `<option value="${s}">${s}</option>`).join('');
+          lSel.disabled = false;
+        }
+      }
+      const uStore = document.getElementById('newUserStore');
+      if (uStore) {
+        const prevUserStore = uStore.value;
+        uStore.innerHTML = `<option value="all">All Stores (Unrestricted)</option>` + appData.stores.map(s => `<option value="${s}">${s}</option>`).join('');
+        if (prevUserStore && (prevUserStore === 'all' || appData.stores.includes(prevUserStore))) uStore.value = prevUserStore;
+      }
+      const regStoreSel = document.getElementById('regStore');
+      if (regStoreSel) {
+        const prevRegStore = regStoreSel.value;
+        regStoreSel.innerHTML = appData.stores.map(s => `<option value="${s}">${s}</option>`).join('');
+        if (prevRegStore && appData.stores.includes(prevRegStore)) regStoreSel.value = prevRegStore;
+      }
+      toggleRegStoreSelect();
+    }
+
+    function loadLocalData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appData = Object.assign({}, appData, parsed);
+          if (!Array.isArray(appData.stores) || !appData.stores.length) appData.stores = [...DEFAULT_STORES];
+          if (!Array.isArray(appData.tasks) || !appData.tasks.length) appData.tasks = [...DEFAULT_TASKS];
+          if (!Array.isArray(appData.users) || !appData.users.length) {
+            appData.users = [{ id: 'u_primary_admin', name: 'Mohammed Kaif', username: PRIMARY_ADMIN_EMAIL, password: '1234', role: 'admin', assignedStore: 'all', approved: true }];
+          }
+          if (!appData.users.some(u => u.username && u.username.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase())) {
+            appData.users.unshift({ id: 'u_primary_admin', name: 'Mohammed Kaif', username: PRIMARY_ADMIN_EMAIL, password: '1234', role: 'admin', assignedStore: 'all', approved: true });
+          }
+        }
+      } catch (e) {}
+      if (!appData.stores.includes(currentStore)) currentStore = appData.stores[0];
+    }
+
+    function saveAppData(newLog = null) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch (e) {}
+      if (!GOOGLE_SHEET_URL) return;
+      setSyncStatus('syncing', 'Saving...');
+      // Strip heavy base64 proofPhoto before sending to Google Sheet (50,000 char cell limit)
+      const lightStoreStates = {};
+      Object.keys(appData.storeStates || {}).forEach(sKey => {
+        lightStoreStates[sKey] = {};
+        const dayObj = appData.storeStates[sKey] || {};
+        Object.keys(dayObj).forEach(tId => {
+          const entry = dayObj[tId] || {};
+          const copy = Object.assign({}, entry);
+          if (copy.proofPhoto) {
+            copy.hasPhoto = true;
+            delete copy.proofPhoto;
+          }
+          lightStoreStates[sKey][tId] = copy;
+        });
+      });
+      const sheetPayload = Object.assign({}, appData, {
+        storeStates: lightStoreStates,
+        logs: (appData.logs || []).slice(0, 300)
+      });
+      fetch(GOOGLE_SHEET_URL, {
+        method: 'POST', mode: 'no-cors', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ data: sheetPayload, newLog: newLog })
+      }).then(() => setSyncStatus('ok', 'Live Synced')).catch(() => setSyncStatus('local', 'Local Synced'));
+    }
+
+    async function pullFromSheet(manual = false) {
+      if (!GOOGLE_SHEET_URL) return;
+      if (manual) setSyncStatus('syncing', 'Syncing...');
+      try {
+        const res = await fetch(GOOGLE_SHEET_URL + '?t=' + Date.now(), { method: 'GET', redirect: 'follow', cache: 'no-store' });
+        const json = await res.json();
+        if (json && !json.empty) {
+          if (json.storeStates) {
+            Object.keys(json.storeStates).forEach(k => {
+              appData.storeStates[k] = Object.assign({}, appData.storeStates[k] || {}, json.storeStates[k] || {});
+            });
+          }
+          if (Array.isArray(json.stores) && json.stores.length) {
+            const mergedStores = Array.from(new Set([...json.stores, ...(appData.stores || [])]));
+            appData.stores = mergedStores;
+            if (!appData.stores.includes(currentStore)) currentStore = appData.stores[0];
+            populateSelectors();
+          }
+          if (Array.isArray(json.tasks) && json.tasks.length) appData.tasks = json.tasks;
+          if (Array.isArray(json.logs)) appData.logs = json.logs;
+          if (Array.isArray(json.users) && json.users.length) {
+            const mergedUsers = new Map();
+            json.users.forEach(u => { if (u && u.username) mergedUsers.set(u.username.toLowerCase(), u); });
+            (appData.users || []).forEach(u => {
+              if (u && u.username && !mergedUsers.has(u.username.toLowerCase())) {
+                mergedUsers.set(u.username.toLowerCase(), u);
+              }
+            });
+            appData.users = Array.from(mergedUsers.values());
+          }
+          if (typeof json.allowedEmailDomain === 'string') appData.allowedEmailDomain = json.allowedEmailDomain;
+          if (json.inviteCode) appData.inviteCode = json.inviteCode;
+          if (typeof json.logoUrl === 'string') { appData.logoUrl = json.logoUrl; applyBrandLogo(); }
+          updateSecurityHints();
+          updatePendingApprovalBadge();
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch (e) {}
+          if (currentTab === 'checklist') renderChecklistView();
+          if (currentTab === 'logs') renderLogSheet();
+          if (currentTab === 'allStores') renderAllStoresOverview();
+          if (currentTab === 'admin') renderAdminPanel();
+        }
+        setSyncStatus('ok', 'Live Synced');
+        if (manual) showToast('Synced with Google Sheet!');
+      } catch (e) {
+        setSyncStatus('local', 'Local Synced');
+        if (manual) showToast('Working in local mode — Sheet busy');
+      }
+    }
+
+    function updateSecurityHints() {
+      const hint = document.getElementById('regDomainHint');
+      if (hint) {
+        const d = (appData.allowedEmailDomain || '').trim();
+        hint.textContent = d ? `Only ${d} emails allowed` : 'Any email allowed (Gmail, etc.)';
+      }
+    }
+
+    function saveSecuritySettings() {
+      appData.allowedEmailDomain = document.getElementById('adminAllowedDomainInput').value.trim();
+      appData.inviteCode = document.getElementById('adminInviteCodeInput').value.trim();
+      updateSecurityHints();
+      saveAppData();
+      showToast('Security settings saved!');
+    }
+
+    function onStoreChange(storeName) {
+      currentStore = storeName;
+      renderChecklistView();
+    }
+
+    function onDateChange(val) {
+      if (!val) return;
+      selectedDate = val;
+      if (currentTab === 'checklist') renderChecklistView();
+      if (currentTab === 'logs') renderLogSheet();
+      if (currentTab === 'allStores') renderAllStoresOverview();
+    }
+
+    function getStoreStats(storeName) {
+      const state = appData.storeStates[getStateKey(storeName, selectedDate)] || {};
+      const total = appData.tasks.length;
+      const done = appData.tasks.filter(tk => state[tk.id]?.completed).length;
+      return { total, done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
+    }
+
+    function getRoleStats(storeName, roleId) {
+      const state = appData.storeStates[getStateKey(storeName, selectedDate)] || {};
+      const rTasks = appData.tasks.filter(tk => tk.roleId === roleId);
+      const total = rTasks.length;
+      const done = rTasks.filter(tk => state[tk.id]?.completed).length;
+      return { total, done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
+    }
+
+    function toggleTask(taskId) {
+      const sKey = getStateKey(currentStore, selectedDate);
+      if (!appData.storeStates[sKey]) appData.storeStates[sKey] = {};
+      const task = appData.tasks.find(tk => tk.id === taskId);
+      if (!task) return;
+      const existing = appData.storeStates[sKey][taskId] || {};
+      if (!existing.completed) {
+        openProofModal(taskId, true);
+        return;
+      }
+      const roleObj = ROLES.find(r => r.id === task.roleId);
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      appData.storeStates[sKey][taskId] = Object.assign({}, existing, { completed: false, completedAt: null });
+      const newLog = {
+        id: 'log_' + Date.now(), date: selectedDate, time: timeStr,
+        user: currentUser ? `${currentUser.name} (${currentUser.role === 'admin' ? 'Admin' : currentUser.role})` : 'User',
+        store: currentStore, role: roleObj ? roleObj.name : task.roleId,
+        taskId: task.id, taskTitle: task.title, taskType: task.type,
+        action: 'Unchecked'
+      };
+      appData.logs.unshift(newLog);
+      saveAppData(newLog);
+      renderChecklistView();
+      if (currentTab === 'logs') renderLogSheet();
+      showToast('Task unchecked');
+    }
+
+    function getShiftCountdown(role, now) {
+      const startToday = new Date(now); startToday.setHours(role.startHour, 0, 0, 0);
+      const isOvernight = role.endHour < role.startHour;
+      let status = 'ENDED', label = 'remaining', ms = 0;
+      if (!isOvernight) {
+        const endToday = new Date(now); endToday.setHours(role.endHour, 0, 0, 0);
+        if (now >= startToday && now < endToday) { status = 'ACTIVE SHIFT'; label = 'remaining'; ms = endToday - now; }
+        else if (now < startToday) { status = 'STARTING IN'; label = 'until shift starts'; ms = startToday - now; }
+        else { const next = new Date(startToday); next.setDate(next.getDate() + 1); status = 'SHIFT ENDED'; label = 'next shift in'; ms = next - now; }
+      } else {
+        const endToday = new Date(now); endToday.setHours(role.endHour, 0, 0, 0);
+        if (now < endToday) { status = 'ACTIVE SHIFT'; label = 'remaining'; ms = endToday - now; }
+        else if (now >= startToday) { const endTmr = new Date(endToday); endTmr.setDate(endTmr.getDate() + 1); status = 'ACTIVE SHIFT'; label = 'remaining'; ms = endTmr - now; }
+        else { status = 'STARTING IN'; label = 'until shift starts'; ms = startToday - now; }
+      }
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      return {
+        status, label,
+        timeStr: `${String(Math.floor(totalSec / 3600)).padStart(2, '0')}:${String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`
+      };
+    }
+
+    function updateClocks() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+      document.getElementById('liveDate').textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      ROLES.forEach(r => {
+        const info = getShiftCountdown(r, now);
+        const sEl = document.getElementById(`shift-status-${r.id}`);
+        const lEl = document.getElementById(`shift-label-${r.id}`);
+        const tEl = document.getElementById(`shift-timer-${r.id}`);
+        if (sEl) {
+          sEl.textContent = info.status === 'ACTIVE SHIFT' ? t('activeShift') : info.status === 'STARTING IN' ? t('startingIn') : t('shiftEnded');
+          sEl.className = info.status === 'ACTIVE SHIFT' ? 'text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700' : info.status === 'STARTING IN' ? 'text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800' : 'text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500';
+        }
+        if (lEl) lEl.textContent = info.label === 'remaining' ? t('remaining') : info.label === 'until shift starts' ? t('untilShiftStarts') : t('nextShiftIn');
+        if (tEl) tEl.textContent = info.timeStr;
+        checkShiftPendingAlerts(r, info);
+      });
+    }
+
+    function renderChecklistView() {
+      document.getElementById('activeStoreHeading').textContent = currentStore;
+      document.getElementById('activeDateSubtitle').textContent = `${t('trackingDate')}: ${selectedDate}`;
+      const overall = getStoreStats(currentStore);
+      const pendingCount = overall.total - overall.done;
+      document.getElementById('storeOverallBadge').textContent = `${overall.pct}% ${t('doneText')} (${overall.done}/${overall.total})`;
+      document.getElementById('storeOverallBar').style.width = `${overall.pct}%`;
+
+      const alertBanner = document.getElementById('pendingAlertBanner');
+      if (pendingCount > 0) {
+        alertBanner.classList.remove('hidden');
+        document.getElementById('pendingAlertText').textContent = t('pendingBanner')(pendingCount, currentStore, selectedDate);
+      } else {
+        alertBanner.classList.add('hidden');
+      }
+
+      document.getElementById('shiftCardsGrid').innerHTML = ROLES.map(r => {
+        const st = getRoleStats(currentStore, r.id);
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-hs-dark">
+                  <i data-lucide="${r.icon}" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <div class="text-sm font-extrabold text-hs-dark leading-tight">${translateRoleName(r.name)}</div>
+                  <div class="text-[11px] font-semibold text-slate-500">${r.shiftLabel}</div>
+                </div>
+              </div>
+              <span id="shift-status-${r.id}" class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">---</span>
+            </div>
+            <div class="bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 flex items-center justify-between mb-3">
+              <span id="shift-label-${r.id}" class="text-[11px] font-semibold text-slate-500">${t('remaining')}</span>
+              <span id="shift-timer-${r.id}" class="text-sm font-black tabular-nums text-hs-dark">00:00:00</span>
+            </div>
+            <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">
+              <span>${t('progress')}</span>
+              <span class="tabular-nums">${st.pct}% (${st.done}/${st.total})</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="progress-fill h-full rounded-full ${r.barColor}" style="width: ${st.pct}%;"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('roleFilterPills').innerHTML = [
+        { id: 'all', label: `${t('allRoles')} (${appData.tasks.length})` },
+        ...ROLES.map(r => ({ id: r.id, label: `${translateRoleName(r.name)} (${appData.tasks.filter(tk => tk.roleId === r.id).length})` }))
+      ].map(p => `
+        <button onclick="currentRoleFilter='${p.id}'; renderChecklistView();" class="px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${currentRoleFilter === p.id ? 'bg-hs-yellow text-hs-dark shadow-sm border border-hs-yellowDark' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
+          ${p.label}
+        </button>
+      `).join('');
+
+      const storeState = appData.storeStates[getStateKey(currentStore, selectedDate)] || {};
+      const colsGrid = document.getElementById('taskColumnsGrid');
+      const visibleRoles = currentRoleFilter === 'all' ? ROLES : ROLES.filter(r => r.id === currentRoleFilter);
+      colsGrid.className = visibleRoles.length === 1 ? 'grid grid-cols-1 max-w-2xl mx-auto gap-4' : 'grid grid-cols-1 lg:grid-cols-3 gap-4';
+
+      colsGrid.innerHTML = visibleRoles.map(r => {
+        const rTasks = appData.tasks.filter(tk => tk.roleId === r.id && !Boolean(storeState[tk.id]?.completed));
+        const incomingHandovers = appData.tasks.filter(tk => {
+          const st = storeState[tk.id];
+          return st?.handover && st.handover.to === r.name && tk.roleId !== r.id && !Boolean(st?.completed);
+        });
+
+        const incomingHtml = incomingHandovers.map(tk => {
+          const st = storeState[tk.id];
+          const fromRole = translateRoleName(ROLES.find(x => x.id === tk.roleId)?.name || tk.roleId);
+          return `
+            <div class="flex items-start gap-3 p-3 rounded-xl border-2 transition bg-orange-50 border-orange-300">
+              <input type="checkbox" class="task-checkbox mt-0.5" onchange="toggleTask('${tk.id}')" />
+              <div class="flex-1 min-w-0">
+                <div class="text-[10px] font-extrabold uppercase tracking-wide text-orange-700 mb-0.5">${currentLang === 'ar' ? `تسليم من ${fromRole}` : `Handover from ${fromRole}`}</div>
+                <div class="text-xs sm:text-sm font-bold leading-snug text-hs-dark">${translateTaskTitle(tk.title)}</div>
+                ${st.handover.note ? `<div class="text-[11px] font-semibold text-orange-800 mt-1">${currentLang === 'ar' ? 'ملاحظة:' : 'Note:'} ${st.handover.note}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-2.5">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-hs-dark">${translateRoleName(r.name)}</h3>
+                <p class="text-[11px] font-semibold text-slate-400">${r.shiftLabel}</p>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">${rTasks.length + incomingHandovers.length} ${t('pending')}</span>
+            </div>
+            <div class="space-y-2">
+              ${incomingHtml}
+              ${rTasks.length === 0 && incomingHandovers.length === 0 ? `<div class="text-center py-6 text-xs font-bold text-emerald-600 bg-emerald-50/60 rounded-xl border border-emerald-100">&#10003; ${t('allDone')}</div>` : ''}
+              ${rTasks.map(tk => {
+                const st = storeState[tk.id];
+                const ho = st?.handover;
+                const hasProof = Boolean(st?.proofNote || st?.proofLink || st?.proofPhoto);
+                const badgeClass = tk.type === 'Double Check' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-amber-50 text-amber-800 border-amber-200';
+                return `
+                  <div class="flex items-start gap-3 p-3 rounded-xl border transition select-none ${ho ? 'bg-orange-50/70 border-orange-200' : 'bg-white border-slate-200 hover:border-amber-300'}">
+                    <input type="checkbox" class="task-checkbox mt-0.5" onchange="toggleTask('${tk.id}')" />
+                    <div class="flex-1 min-w-0">
+                      <div class="text-xs sm:text-sm font-bold leading-snug text-hs-dark">${translateTaskTitle(tk.title)}</div>
+                      ${hasProof ? `
+                        <div class="mt-1 text-[11px] text-indigo-700 bg-indigo-50/80 border border-indigo-100 rounded-lg px-2 py-1 space-y-1">
+                          <div>
+                            ${st.proofNote ? `<span class="font-semibold">${st.proofNote}</span>` : ''}
+                            ${st.proofLink ? `<a href="${st.proofLink}" target="_blank" class="ml-1 underline font-bold text-indigo-800">${currentLang === 'ar' ? 'عرض الرابط' : 'View Link'}</a>` : ''}
+                          </div>
+                          ${st.proofPhoto ? `<img src="${st.proofPhoto}" alt="Proof" class="h-14 w-auto rounded-lg border border-indigo-200 object-cover" />` : ''}
+                        </div>
+                      ` : ''}
+                      <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${badgeClass}">${translateTaskType(tk.type)}</span>
+                          ${ho ? `<span class="text-[10px] font-bold text-orange-700">${currentLang === 'ar' ? `تم التسليم ← ${translateRoleName(ho.to)}` : `Handed over &rarr; ${ho.to}`}</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1 no-print">
+                          <button type="button" onclick="openProofModal('${tk.id}', false)" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer">${hasProof ? t('editProof') : t('noteProof')}</button>
+                          <button type="button" onclick="openHandoverModal('${tk.id}')" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-orange-100 hover:bg-orange-200 text-orange-800 cursor-pointer">${t('handover')}</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+      updateClocks();
+    }
+
+    function renderLogSheet() {
+      const lSel = document.getElementById('logFilterStore');
+      let fStore = lSel ? lSel.value : 'all';
+      if (!isAdmin && currentUser && currentUser.assignedStore && currentUser.assignedStore !== 'all') {
+        fStore = currentUser.assignedStore;
+        if (lSel) lSel.value = fStore;
+      }
+      const fRole = document.getElementById('logFilterRole')?.value || 'all';
+      const filtered = (appData.logs || []).filter(l => {
+        if (!l) return false;
+        if (fStore !== 'all' && l.store !== fStore) return false;
+        if (fRole !== 'all' && l.role !== fRole) return false;
+        return true;
+      });
+      const tbody = document.getElementById('logTableBody');
+      if (!tbody) return;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400 font-semibold">${currentLang === 'ar' ? 'لا توجد سجلات نشاط بعد.' : 'No activity logs yet.'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered.slice(0, 200).map(l => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-2.5 font-semibold text-slate-600 whitespace-nowrap">${l.date || ''}</td>
+          <td class="px-4 py-2.5 font-semibold text-slate-600 whitespace-nowrap">${l.time || ''}</td>
+          <td class="px-4 py-2.5 font-bold text-slate-700 whitespace-nowrap">${l.user || '—'}</td>
+          <td class="px-4 py-2.5 font-bold text-hs-dark">${l.store || ''}</td>
+          <td class="px-4 py-2.5 font-semibold text-slate-700">${translateRoleName(l.role || '')}</td>
+          <td class="px-4 py-2.5 text-slate-700">${translateTaskTitle(l.taskTitle || '')}</td>
+          <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700">${translateTaskType(l.taskType || '')}</span></td>
+          <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${String(l.action || '').startsWith('Completed') ? 'bg-emerald-100 text-emerald-700' : String(l.action || '').startsWith('Handover') ? 'bg-orange-100 text-orange-700' : 'bg-rose-100 text-rose-700'}">${l.action || ''}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    function exportLogsCSV() {
+      const headers = ['Date', 'Time', 'User', 'Dark Store', 'Role', 'Task Name', 'Task Type', 'Action'];
+      const rows = (appData.logs || []).map(l => [l.date, l.time, l.user || '', l.store, l.role, l.taskTitle, l.taskType, l.action].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `hungerstation_logs_${selectedDate}.csv`; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderAllStoresOverview() {
+      const grid = document.getElementById('allStoresGrid');
+      const ranked = appData.stores.map(store => ({ store, ...getStoreStats(store) })).sort((a, b) => b.pct - a.pct);
+      grid.innerHTML = ranked.map((st, idx) => `
+        <div onclick="currentStore='${st.store}'; document.getElementById('storeSelector').value='${st.store}'; switchTab('checklist');" class="bg-white rounded-2xl border-2 ${idx === 0 && st.pct > 0 ? 'border-emerald-400' : 'border-slate-200 hover:border-hs-yellowDark'} shadow-sm p-4 cursor-pointer transition">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+              <span class="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${idx === 0 && st.pct > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'} mb-1">
+                Rank #${idx + 1} ${idx === 0 && st.pct > 0 ? '• Top Store' : ''}
+              </span>
+              <div class="text-sm font-extrabold text-hs-dark">${st.store}</div>
+            </div>
+            <span class="text-xs font-extrabold px-2 py-0.5 rounded-full ${st.pct === 100 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${st.pct}%</span>
+          </div>
+          <div class="text-[11px] font-semibold text-slate-500 mb-2">${st.done} / ${st.total} tasks completed on ${selectedDate}</div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div class="progress-fill h-full rounded-full ${st.pct === 100 ? 'bg-emerald-500' : 'bg-hs-yellow'}" style="width: ${st.pct}%;"></div>
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function updatePendingApprovalBadge() {
+      const badge = document.getElementById('adminPendingBadge');
+      if (!badge) return;
+      const pendingCount = (appData.users || []).filter(u => u.approved === false).length;
+      if (isPrimaryAdmin(currentUser) && pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderAdminPanel() {
+      const list = document.getElementById('adminTaskList');
+      if (list) {
+        list.innerHTML = appData.tasks.map(tk => {
+          const rName = translateRoleName(ROLES.find(r => r.id === tk.roleId)?.name || tk.roleId);
+          return `
+            <div class="py-2.5 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-hs-dark">${translateTaskTitle(tk.title)}</div>
+                <div class="text-[10px] font-semibold text-slate-500">${rName} &bull; ${translateTaskType(tk.type)}</div>
+              </div>
+              <button onclick="deleteTask('${tk.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold cursor-pointer">${currentLang === 'ar' ? 'حذف' : 'Delete'}</button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const uList = document.getElementById('adminUserList');
+      if (uList) {
+        const canApprove = isPrimaryAdmin(currentUser);
+        uList.innerHTML = (appData.users || []).map(u => {
+          const isPending = u.approved === false;
+          return `
+            <div class="py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-hs-dark flex flex-wrap items-center gap-1.5">
+                  ${u.name}
+                  <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${u.role === 'admin' ? 'Admin' : u.role}</span>
+                  ${isPending ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Pending Approval</span>` : `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">Approved</span>`}
+                </div>
+                <div class="text-[10px] font-semibold text-slate-500">${u.username} &bull; Store: <b>${u.assignedStore && u.assignedStore !== 'all' ? u.assignedStore : 'All Stores'}</b></div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${isPending && canApprove ? `<button onclick="approveUser('${u.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer">Approve</button>` : (isPending ? `<span class="text-[10px] font-bold text-amber-700">Admin Only</span>` : '')}
+                ${u.username.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase() ? `<button onclick="deleteUser('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold cursor-pointer">Remove</button>` : `<span class="text-[10px] font-bold text-emerald-600">Primary</span>`}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const sList = document.getElementById('adminStoreList');
+      if (sList) {
+        sList.innerHTML = appData.stores.map(s => `
+          <div class="py-2.5 flex items-center justify-between gap-3">
+            <div class="text-xs font-bold text-hs-dark">${s}</div>
+            ${appData.stores.length > 1 ? `<button onclick="removeStore('${s.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold cursor-pointer">Remove</button>` : ''}
+          </div>
+        `).join('');
+      }
+
+      const domIn = document.getElementById('adminAllowedDomainInput');
+      if (domIn) domIn.value = appData.allowedEmailDomain || '';
+      const codeIn = document.getElementById('adminInviteCodeInput');
+      if (codeIn) codeIn.value = appData.inviteCode || 'HSM2026';
+      const logoIn = document.getElementById('adminLogoUrlInput');
+      if (logoIn) logoIn.value = appData.logoUrl || '';
+      updatePendingApprovalBadge();
+      populateSelectors();
+    }
+
+    function updateAdminPassword() {
+      const val = document.getElementById('newAdminPinInput').value.trim();
+      if (!val || val.length < 4) return showToast('Password must be at least 4 characters');
+      const idx = (appData.users || []).findIndex(u => u.username.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase());
+      if (idx >= 0) appData.users[idx].password = val;
+      else appData.users.unshift({ id: 'u_primary_admin', name: 'Mohammed Kaif', username: PRIMARY_ADMIN_EMAIL, password: val, role: 'admin', assignedStore: 'all', approved: true });
+      if (currentUser && currentUser.username.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+        currentUser.password = val;
+        saveSession(currentUser);
+      }
+      document.getElementById('newAdminPinInput').value = '';
+      saveAppData();
+      showToast('Admin password updated & synced!');
+    }
+
+    function addNewTask() {
+      const title = document.getElementById('newTaskTitle').value.trim();
+      const roleId = document.getElementById('newTaskRole').value;
+      const type = document.getElementById('newTaskType').value;
+      if (!title) return showToast('Enter a task name');
+      appData.tasks.push({ id: 't_' + Date.now(), roleId, title, type });
+      document.getElementById('newTaskTitle').value = '';
+      saveAppData();
+      renderAdminPanel();
+      showToast('Task added!');
+    }
+
+    function deleteTask(id) {
+      appData.tasks = appData.tasks.filter(tk => tk.id !== id);
+      saveAppData();
+      renderAdminPanel();
+      showToast('Task removed');
+    }
+
+    function addNewUser() {
+      const name = document.getElementById('newUserName').value.trim();
+      const email = document.getElementById('newUserUsername').value.trim().toLowerCase();
+      const password = document.getElementById('newUserPassword').value.trim();
+      const role = document.getElementById('newUserRole').value;
+      const assignedStore = document.getElementById('newUserStore').value;
+      if (!name || !email || !password) return showToast('Fill all user fields');
+      if ((appData.users || []).some(u => u.username && u.username.toLowerCase() === email)) return showToast('User email already exists');
+      if (role === 'Area Manager' && (appData.users || []).some(u => u.role === 'Area Manager')) {
+        return showToast('Only 1 Area Manager account allowed');
+      }
+      if (role === 'Regional Manager' && (appData.users || []).some(u => u.role === 'Regional Manager')) {
+        return showToast('Only 1 Regional Manager account allowed');
+      }
+      appData.users.push({ id: 'u_' + Date.now(), name, username: email, password, role, assignedStore, approved: true });
+      document.getElementById('newUserName').value = '';
+      document.getElementById('newUserUsername').value = '';
+      document.getElementById('newUserPassword').value = '';
+      saveAppData();
+      renderAdminPanel();
+      showToast('User added & approved!');
+    }
+
+    function deleteUser(id) {
+      appData.users = (appData.users || []).filter(u => u.id !== id);
+      saveAppData();
+      renderAdminPanel();
+      updatePendingApprovalBadge();
+      showToast('User removed');
+    }
+
+    function approveUser(id) {
+      if (!isPrimaryAdmin(currentUser)) return showToast('Only Admin can approve accounts.');
+      const idx = (appData.users || []).findIndex(u => u.id === id);
+      if (idx >= 0) {
+        appData.users[idx].approved = true;
+        saveAppData();
+        renderAdminPanel();
+        updatePendingApprovalBadge();
+        showToast(`${appData.users[idx].name} approved!`);
+      }
+    }
+
+    function addNewStore() {
+      const name = document.getElementById('newStoreName').value.trim();
+      if (!name) return showToast('Enter a store name');
+      if (appData.stores.includes(name)) return showToast('Store already exists');
+      appData.stores.push(name);
+      document.getElementById('newStoreName').value = '';
+      populateSelectors();
+      saveAppData();
+      renderAdminPanel();
+      showToast('Store added!');
+    }
+
+    function removeStore(name) {
+      if (appData.stores.length <= 1) return showToast('At least 1 store is required');
+      appData.stores = appData.stores.filter(s => s !== name);
+      if (currentStore === name) currentStore = appData.stores[0];
+      populateSelectors();
+      saveAppData();
+      renderAdminPanel();
+      showToast('Store removed');
+    }
+
+    window.onload = function() {
+      loadLocalData();
+      try {
+        const savedLang = localStorage.getItem(LANG_KEY);
+        if (savedLang === 'ar' || savedLang === 'en') currentLang = savedLang;
+      } catch (e) {}
+      updateSecurityHints();
+      applyBrandLogo();
+      document.getElementById('activeDatePicker').value = selectedDate;
+      populateSelectors();
+      applyLanguage(currentLang);
+      renderChecklistView();
+      const savedSession = getSavedSession();
+      if (savedSession) applyUserSession(savedSession);
+      updatePendingApprovalBadge();
+      setInterval(updateClocks, 1000);
+      pullFromSheet();
+      setInterval(pullFromSheet, 12000);
+    };
+  </script>
+</body>
+</html>
